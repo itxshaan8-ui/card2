@@ -83,10 +83,10 @@ export const weddingConfig: WeddingConfig = {
       type: "phone",
     },
   ],
-  audioSrc: "/audio/background.mp3",
+  audioSrc: "/audio/background.wav",
 };
 
-/** Placeholder audio currently ships as WAV until you add an MP3. */
+/** Fallback source; same WAV that ships in /public/audio. Swap audioSrc to an MP3 once one is added. */
 export const audioFallbackSrc = "/audio/background.wav";
 
 /** Social share / link-preview thumbnail for this invitation. */

@@ -91,7 +91,7 @@ export const audioFallbackSrc = "/audio/background.wav";
 
 /** Social share / link-preview thumbnail for this invitation. */
 export const shareImage = {
-  src: "/images/og-cover.jpg",
+  src: "https://i.ibb.co/qLqRMMNY/ss99.jpg",
   width: 736,
   height: 1084,
   alt: "Muhammad Hassaan and Duaa Hashim — baraat illustration",

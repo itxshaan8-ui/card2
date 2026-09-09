@@ -1,13 +1,7 @@
 "use client";
 
 import { motion, useReducedMotion } from "framer-motion";
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type PointerEvent as ReactPointerEvent,
-} from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 interface LandingHeroProps {
   onOpenStart: () => void | Promise<void>;
@@ -16,10 +10,8 @@ interface LandingHeroProps {
 
 type EnvelopePhase = "idle" | "opening" | "bloom" | "exit";
 
-const HOLD_DURATION_MS = 1000;
 const SHUTTER_DURATION = 1.9;
 const SHUTTER_EASE = [0.66, 0.02, 0.28, 1] as const;
-const HOLD_FEEDBACK_VIBRATE = [25, 90, 25, 90, 30, 90, 35, 90, 40] as number[];
 const OPEN_VIBRATE = [90, 45, 140, 50, 220, 60, 255] as number[];
 
 export const SPLASH_TRANSITION_DURATION = SHUTTER_DURATION;
@@ -348,16 +340,18 @@ function EnvelopeCoverThread({ hingeY }: { hingeY: number }) {
 
 function EnvelopeStamp({
   locked,
-  holding,
+  pressed,
   opening,
-  onHoldStart,
-  onHoldEnd,
+  onOpen,
+  onPressStart,
+  onPressEnd,
 }: {
   locked: boolean;
-  holding: boolean;
+  pressed: boolean;
   opening: boolean;
-  onHoldStart: (event: ReactPointerEvent<HTMLButtonElement>) => void;
-  onHoldEnd: () => void;
+  onOpen: () => void;
+  onPressStart: () => void;
+  onPressEnd: () => void;
 }) {
   return (
     <motion.div
@@ -368,15 +362,15 @@ function EnvelopeStamp({
           ? { opacity: 0, scale: 0.72, y: -18 }
           : {
               opacity: 1,
-              scale: holding ? 1.08 : [1, 1.03, 1],
+              scale: pressed ? 1.08 : [1, 1.03, 1],
               y: 0,
             }
       }
       transition={
         opening
           ? { duration: 0.35, ease: "easeOut" }
-          : holding
-            ? { duration: 0.2, ease: "easeOut" }
+          : pressed
+            ? { duration: 0.12, ease: "easeOut" }
             : {
                 scale: { duration: 2.8, repeat: Infinity, ease: "easeInOut" },
               }
@@ -385,11 +379,12 @@ function EnvelopeStamp({
       <button
         type="button"
         disabled={locked}
-        aria-label="Hold the seal for one second to open the invitation"
-        onPointerDown={onHoldStart}
-        onPointerUp={onHoldEnd}
-        onPointerCancel={onHoldEnd}
-        onLostPointerCapture={onHoldEnd}
+        aria-label="Tap the seal to open the invitation"
+        onClick={onOpen}
+        onPointerDown={onPressStart}
+        onPointerUp={onPressEnd}
+        onPointerCancel={onPressEnd}
+        onPointerLeave={onPressEnd}
         onContextMenu={(event) => event.preventDefault()}
         className={`stamp-wax relative flex size-full cursor-pointer items-center justify-center rounded-full border-0 p-0 touch-none select-none transition-transform duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f0d9a8]/70 focus-visible:ring-offset-2 focus-visible:ring-offset-transparent disabled:cursor-default ${
           locked ? "" : "hover:scale-[1.05] hover:-rotate-1"
@@ -447,21 +442,6 @@ function EnvelopeStamp({
             mixBlendMode: "multiply",
           }}
         />
-        {!locked && (
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-[6px] overflow-hidden rounded-full"
-          >
-            <span
-              className="absolute inset-x-0 bottom-0 bg-[#f8edd8]/25 ease-linear"
-              style={{
-                height: holding ? "100%" : "0%",
-                transitionProperty: "height",
-                transitionDuration: holding ? `${HOLD_DURATION_MS}ms` : "150ms",
-              }}
-            />
-          </span>
-        )}
         <span
           className="relative z-10 px-3 text-center font-heading text-[0.8rem] leading-tight font-semibold tracking-[0.14em] text-[#f8edd8] uppercase sm:text-[0.95rem]"
           style={{
@@ -470,7 +450,7 @@ function EnvelopeStamp({
             transform: "rotate(-1deg)",
           }}
         >
-          Hold
+          Tap
           <br />
           here
         </span>
@@ -482,10 +462,8 @@ function EnvelopeStamp({
 export function LandingHero({ onOpenStart, onOpenComplete }: LandingHeroProps) {
   const reduceMotion = useReducedMotion();
   const [phase, setPhase] = useState<EnvelopePhase>("idle");
-  const [holding, setHolding] = useState(false);
+  const [pressed, setPressed] = useState(false);
   const timersRef = useRef<number[]>([]);
-  const holdTimerRef = useRef<number | null>(null);
-  const holdingRef = useRef(false);
   const locked = phase !== "idle";
   const opening = phase !== "idle";
   const showRays = phase !== "idle";
@@ -495,9 +473,6 @@ export function LandingHero({ onOpenStart, onOpenComplete }: LandingHeroProps) {
   useEffect(() => {
     return () => {
       timersRef.current.forEach((id) => window.clearTimeout(id));
-      if (holdTimerRef.current !== null) {
-        window.clearTimeout(holdTimerRef.current);
-      }
       stopVibrate();
     };
   }, []);
@@ -522,45 +497,20 @@ export function LandingHero({ onOpenStart, onOpenComplete }: LandingHeroProps) {
     );
   }, [onOpenComplete, onOpenStart, phase, reduceMotion]);
 
-  const cancelHold = useCallback(() => {
-    const wasHolding = holdTimerRef.current !== null || holdingRef.current;
+  const handlePressStart = useCallback(() => {
+    if (locked) return;
+    setPressed(true);
+  }, [locked]);
 
-    if (holdTimerRef.current !== null) {
-      window.clearTimeout(holdTimerRef.current);
-      holdTimerRef.current = null;
-    }
+  const handlePressEnd = useCallback(() => {
+    setPressed(false);
+  }, []);
 
-    if (holdingRef.current) {
-      holdingRef.current = false;
-      setHolding(false);
-    }
-
-    if (wasHolding && phase === "idle") {
-      stopVibrate();
-    }
-  }, [phase]);
-
-  const startHold = useCallback(
-    (event: ReactPointerEvent<HTMLButtonElement>) => {
-      if (locked || event.button !== 0) return;
-
-      event.preventDefault();
-      event.currentTarget.setPointerCapture(event.pointerId);
-
-      cancelHold();
-      holdingRef.current = true;
-      setHolding(true);
-      vibrate(HOLD_FEEDBACK_VIBRATE);
-
-      holdTimerRef.current = window.setTimeout(() => {
-        holdTimerRef.current = null;
-        holdingRef.current = false;
-        setHolding(false);
-        handleOpen();
-      }, HOLD_DURATION_MS);
-    },
-    [cancelHold, handleOpen, locked]
-  );
+  const handleTap = useCallback(() => {
+    if (locked) return;
+    setPressed(false);
+    handleOpen();
+  }, [handleOpen, locked]);
 
   return (
     <section
@@ -568,7 +518,7 @@ export function LandingHero({ onOpenStart, onOpenComplete }: LandingHeroProps) {
       aria-label="Wedding invitation envelope"
     >
       <span className="sr-only">
-        Hold the wax seal for one second to open the invitation
+        Tap the wax seal to open the invitation
       </span>
 
       <motion.div
@@ -597,7 +547,7 @@ export function LandingHero({ onOpenStart, onOpenComplete }: LandingHeroProps) {
             textShadow: "0 1px 2px rgba(45, 6, 14, 0.55)",
           }}
         >
-          Hold Seal To Open
+          Tap Seal To Open
         </motion.p>
       </motion.div>
 
@@ -640,10 +590,11 @@ export function LandingHero({ onOpenStart, onOpenComplete }: LandingHeroProps) {
 
       <EnvelopeStamp
         locked={locked}
-        holding={holding}
+        pressed={pressed}
         opening={opening}
-        onHoldStart={startHold}
-        onHoldEnd={cancelHold}
+        onOpen={handleTap}
+        onPressStart={handlePressStart}
+        onPressEnd={handlePressEnd}
       />
 
       <RevealLight
